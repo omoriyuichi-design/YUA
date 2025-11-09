@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リアルタイム制限パズルゲーム（15×15対応）</title>
+<style>
+  body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background-color: #f0f0f0;
+    font-family: Arial, sans-serif;
+  }
+
+  #message { font-size: 24px; margin-bottom: 5px; color: #333; }
+  #timer { font-size: 18px; margin-bottom: 10px; color: #555; }
+
+  #puzzle {
+    display: grid;
+    gap: 2px;
+    margin-bottom: 10px;
+  }
+
+  .tile {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-weight: bold;
+    cursor: pointer;
+    user-select: none;
+    border-radius: 4px;
+    transition: transform 0.1s;
+    color: white;
+  }
+
+  .tile:active { transform: scale(0.95); }
+  .empty { background-color: transparent; cursor: default; }
+
+  #resetBtn {
+    padding: 8px 16px;
+    font-size: 18px;
+    border: none;
+    border-radius: 6px;
+    background-color: #4682b4;
+    color: white;
+    cursor: pointer;
+  }
+
+  #resetBtn:hover { background-color: #5a9bd4; }
+</style>
+</head>
+<body>
+
+<div id="message">ステージ 1</div>
+<div id="timer">残り時間: 0秒</div>
+<div id="puzzle"></div>
+<button id="resetBtn">リセット</button>
+
+<!-- 効果音 -->
+<audio id="clickSound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+<audio id="winSound1" src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg"></audio>
+<audio id="winSound2" src="https://actions.google.com/sounds/v1/cartoon/boing.ogg"></audio>
+<audio id="winSound3" src="https://actions.google.com/sounds/v1/cartoon/hero_crowd_cheer.ogg"></audio>
+<audio id="winSound4" src="https://actions.google.com/sounds/v1/cartoon/short_crowd_cheer.ogg"></audio>
+<audio id="winSound5" src="https://actions.google.com/sounds/v1/cartoon/tada.ogg"></audio>
+<audio id="failSound" src="https://actions.google.com/sounds/v1/cartoon/clang.ogg"></audio>
+
+<script>
+const puzzle = document.getElementById('puzzle');
+const message = document.getElementById('message');
+const timerDisplay = document.getElementById('timer');
+const resetBtn = document.getElementById('resetBtn');
+const clickSound = document.getElementById('clickSound');
+const failSound = document.getElementById('failSound');
+
+const winSounds = [
+  document.getElementById('winSound1'),
+  document.getElementById('winSound2'),
+  document.getElementById('winSound3'),
+  document.getElementById('winSound4'),
+  document.getElementById('winSound5')
+];
+
+let stage = 1;
+let size = 3;
+let tiles = [];
+let remainingTime = 0;
+let timerInterval = null;
+
+// ステージごとにタイル色
+function getTileColor(size){
+  if(size <= 3) return '#87ceeb';       // 水色
+  else if(size <= 5) return '#3cb371';  // 緑
+  else if(size <= 7) return '#ff8c00';  // オレンジ
+  else return '#dc143c';                // 赤
+}
+
+// ステージごとの制限時間（平均クリア時間の80％）
+function getLevelTime(size){
+  let avgTime;
+  if(size <= 3) avgTime = 30;
+  else if(size <= 4) avgTime = 60;
+  else if(size <= 5) avgTime = 90;
+  else if(size <= 6) avgTime = 120;
+  else if(size <= 7) avgTime = 180;
+  else if(size <= 9) avgTime = 240;
+  else if(size <= 12) avgTime = 300;
+  else avgTime = 400; // 最大15x15
+
+  return Math.floor(avgTime * 0.8);
+}
+
+function initPuzzle(size){
+  tiles = Array.from({length: size*size-1}, (_,i)=>i+1);
+  tiles.push(null);
+  shuffle(tiles);
+  render(size);
+  message.textContent = `ステージ ${stage} (${size}×${size})`;
+
+  // タイマー設定
+  clearInterval(timerInterval);
+  remainingTime = getLevelTime(size);
+  timerDisplay.textContent = `残り時間: ${remainingTime}秒`;
+
+  timerInterval = setInterval(()=>{
+    if(remainingTime > 0){
+      remainingTime--;
+      timerDisplay.textContent = `残り時間: ${remainingTime}秒`;
+    }
+
+    if(remainingTime <= 0){
+      clearInterval(timerInterval);
+      remainingTime = 0;
+      timerDisplay.textContent = `残り時間: 0秒`;
+      failSound.currentTime = 0;
+      failSound.play();
+      message.textContent = `ステージ ${stage} タイムアップ！もう一度挑戦`;
+      render(size); // 操作不可に
+    }
+  },1000);
+}
+
+function shuffle(array){
+  for(let i=array.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [array[i],array[j]]=[array[j],array[i]];
+  }
+}
+
+function render(size){
+  puzzle.innerHTML = '';
+  const tileSize = Math.max(20, Math.min(50, 400/size));
+  puzzle.style.gridTemplateColumns = `repeat(${size}, ${tileSize}px)`;
+  puzzle.style.gridTemplateRows = `repeat(${size}, ${tileSize}px)`;
+
+  const tileColor = getTileColor(size);
+
+  tiles.forEach((tile,index)=>{
+    const div = document.createElement('div');
+    div.classList.add('tile');
+    div.style.width = `${tileSize}px`;
+    div.style.height = `${tileSize}px`;
+    div.style.backgroundColor = tile===null ? 'transparent' : tileColor;
+
+    if(tile!==null && remainingTime>0){
+      div.textContent = tile;
+      div.addEventListener('click',()=>moveTile(index,size));
+    } else div.classList.add('empty');
+
+    puzzle.appendChild(div);
+  });
+}
+
+function moveTile(index,size){
+  if(remainingTime <= 0) return; // 時間切れなら操作不可
+
+  const emptyIndex = tiles.indexOf(null);
+  const validMoves = [
+    emptyIndex-size,
+    emptyIndex+size,
+    emptyIndex%size!==0 ? emptyIndex-1 : -1,
+    emptyIndex%size!==size-1 ? emptyIndex+1 : -1
+  ];
+
+  if(validMoves.includes(index)){
+    [tiles[index],tiles[emptyIndex]] = [tiles[emptyIndex],tiles[index]];
+    clickSound.currentTime = 0;
+    clickSound.play();
+    render(size);
+    checkWin(size);
+  }
+}
+
+function checkWin(size){
+  const win = tiles.slice(0,size*size-1).every((num,i)=>num===i+1);
+  if(win && tiles[size*size-1]===null){
+    clearInterval(timerInterval);
+    const soundIndex = Math.floor(Math.random()*winSounds.length);
+    const winSound = winSounds[soundIndex];
+    winSound.currentTime = 0;
+    winSound.play();
+
+    message.textContent = `ステージ ${stage} クリア！残り時間: ${remainingTime}秒`;
+    setTimeout(()=>{
+      stage++;
+      size = Math.min(15, size+1); // 最大15x15
+      initPuzzle(size);
+    },2000);
+  }
+}
+
+// リセットボタン
+resetBtn.addEventListener('click',()=>initPuzzle(size));
+
+// 初期化
+initPuzzle(size);
+</script>
+
+</body>
+</html>
+    
+  </body>
+  
+</html>
